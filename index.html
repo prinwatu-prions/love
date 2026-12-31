@@ -1706,6 +1706,7 @@
       const theSearchEl = document.getElementById('the-search');
       if (scrollDownBtn && theSearchEl) {
         scrollDownBtn.addEventListener('click', () => {
+          logEvent('กดปุ่ม: Scroll down');
           theSearchEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
       }
@@ -1764,6 +1765,7 @@
           searchAnswer.classList.add('is-open');
           searchBtn.classList.add('is-revealed');
           searchBtn.innerHTML = '<span>Found ✨</span>';
+          logEvent('กดปุ่ม: Tap to see what I found (The Search)');
           spawnSparkles(sparkleBurst, 14);
         });
       }
@@ -1903,6 +1905,7 @@
 
       if (giftRevealBtn && giftTriggerWrap && polaroidReveal) {
         giftRevealBtn.addEventListener('click', () => {
+          logEvent('กดปุ่ม: เปิดกล่องของขวัญรูปคู่ (Polaroid Reveal)');
           giftTriggerWrap.classList.add('is-hidden');
           polaroidReveal.classList.add('is-mounted');
           requestAnimationFrame(() => {
@@ -1977,6 +1980,80 @@
         }
       }
 
+      // Lightweight activity log: records every section scrolled & button clicked
+      // Sends bundled timeline on Yes / Reply / leaving page to save Formspree quota
+      const activityLog = [];
+      const seenSections = new Set();
+      let lastSentLogCount = 0;
+
+      function getNowTH() {
+        return new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour12: false });
+      }
+
+      function logEvent(label) {
+        activityLog.push(`[${getNowTH()}] ${label}`);
+      }
+
+      function formatTimeline() {
+        if (!activityLog.length) return 'ยังไม่มีการกดหรือเลื่อนดูเพิ่มเติม';
+        return activityLog.join('\n');
+      }
+
+      function sendLeaveSummary() {
+        if (!NOTIFY_ENDPOINT || activityLog.length === 0 || activityLog.length === lastSentLogCount) return;
+        lastSentLogCount = activityLog.length;
+        try {
+          const payload = JSON.stringify({
+            type: 'session_activity_summary',
+            summary: `สรุปการใช้งานก่อนออกจากหน้า (${activityLog.length} กิจกรรม)`,
+            device: getDeviceSummary(),
+            pressed_no: noAttempts > 0 ? `ใช่ (${noAttempts} ครั้ง)` : 'ไม่เลย',
+            time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }),
+            timeline: formatTimeline()
+          });
+          fetch(NOTIFY_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(() => {});
+        } catch (err) {
+          // Ignore silently
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') sendLeaveSummary();
+      });
+      window.addEventListener('pagehide', sendLeaveSummary);
+
+      // Observe each major section to log scroll progress
+      const sectionLabels = {
+        'top': 'เข้าหน้าแรก (Hero)',
+        'the-search': 'เลื่อนถึง: The Search',
+        'highlights': 'เลื่อนถึง: What I love about you (3 Cards)',
+        'moments': 'เลื่อนถึง: Small memories lately',
+        'letter': 'เลื่อนถึง: จดหมายหลัก (Main Letter)',
+        'surprise': 'เลื่อนถึง: กล่องของขวัญเซอร์ไพรส์'
+      };
+      if ('IntersectionObserver' in window) {
+        const secObs = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.id;
+              if (id && sectionLabels[id] && !seenSections.has(id)) {
+                seenSections.add(id);
+                logEvent(sectionLabels[id]);
+              }
+            }
+          });
+        }, { threshold: 0.35 });
+        Object.keys(sectionLabels).forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) secObs.observe(el);
+        });
+      }
+
       sendOpenNotification();
 
       const continue2027Btn = document.getElementById('continue-2027-btn');
@@ -1999,6 +2076,8 @@
       function sendYesNotification() {
         if (notified || !NOTIFY_ENDPOINT) return;
         notified = true;
+        logEvent('กดปุ่ม: YES 🌻');
+        lastSentLogCount = activityLog.length;
         try {
           fetch(NOTIFY_ENDPOINT, {
             method: 'POST',
@@ -2007,13 +2086,16 @@
               'Accept': 'application/json'
             },
             body: JSON.stringify({
+              type: 'yes_clicked',
               answer: 'YES! On to 2027 together 🌻',
               pressed_no: noAttempts > 0 ? 'ใช่ (พยายามกด No)' : 'ไม่เลย (กด Yes ทันที)',
               no_attempts_before_yes: noAttempts,
               summary: noAttempts > 0
                 ? `กด No ไปทั้งหมด ${noAttempts} ครั้ง ก่อนจะยอมกด Yes 🌻`
                 : 'กด Yes ทันทีโดยไม่กด No เลยสักครั้ง! 🌻',
-              time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })
+              device: getDeviceSummary(),
+              time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }),
+              timeline: formatTimeline()
             })
           }).catch(() => {});
         } catch (err) {
@@ -2026,6 +2108,7 @@
         if (event) event.preventDefault();
 
         noAttempts += 1;
+        logEvent(`พยายามกดปุ่ม: No (ครั้งที่ ${noAttempts})`);
         yesScale = Math.min(1.22, 1 + noAttempts * 0.05);
         if (continue2027Btn) {
           continue2027Btn.style.transform = `scale(${yesScale})`;
@@ -2090,6 +2173,7 @@
         replyForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const text = replyMessage.value.trim();
+          logEvent('กดปุ่ม: Send back (ส่งข้อความตอบกลับ)');
           if (!text) {
             replyStatus.textContent = 'ลองพิมพ์สักประโยคก่อนกดส่งนะ ✨';
             replyMessage.focus();
@@ -2113,12 +2197,15 @@
                   message: text,
                   pressed_no: noAttempts > 0 ? 'ใช่ (พยายามกด No)' : 'ไม่เลย (กด Yes ทันที)',
                   no_attempts_before_yes: noAttempts,
-                  time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })
+                  device: getDeviceSummary(),
+                  time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }),
+                  timeline: formatTimeline()
                 })
               });
               if (!res.ok) throw new Error('Network error');
               replyMessage.disabled = true;
               replySendBtn.innerHTML = '<span>Sent 💗</span>';
+              lastSentLogCount = activityLog.length;
               replyStatus.textContent = 'ส่งข้อความกลับเรียบร้อยแล้วนะ ขอบคุณมากเลย 🌻';
               launchCelebration();
             } catch (err) {
@@ -2137,7 +2224,10 @@
       }
 
       if (replayConfettiBtn) {
-        replayConfettiBtn.addEventListener('click', launchCelebration);
+        replayConfettiBtn.addEventListener('click', () => {
+          logEvent('กดปุ่ม: Replay sparkles');
+          launchCelebration();
+        });
       }
 
       // 8. Photo Lightbox Modal
@@ -2166,6 +2256,7 @@
           const img = el.querySelector('img');
           const src = img ? img.currentSrc || img.src : '';
           const cap = el.getAttribute('data-lightbox-caption') || '';
+          logEvent(`กดดูรูปขยาย: ${cap || 'photo'}`);
           openLightbox(src, cap);
         });
       });
