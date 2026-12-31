@@ -1921,6 +1921,64 @@
       // to receive an automatic email when she taps "Yes".
       const NOTIFY_ENDPOINT = 'https://formspree.io/f/xljnvllz';
 
+      function getDeviceSummary() {
+        const ua = navigator.userAgent || '';
+        let device = 'Desktop / Other';
+        if (/iPhone/i.test(ua)) device = 'iPhone';
+        else if (/iPad/i.test(ua)) device = 'iPad';
+        else if (/Android/i.test(ua)) device = 'Android';
+        else if (/Macintosh/i.test(ua)) device = 'Mac';
+        else if (/Windows/i.test(ua)) device = 'Windows PC';
+
+        let app = 'Browser';
+        if (/Line\//i.test(ua)) app = 'LINE In-App';
+        else if (/Instagram/i.test(ua)) app = 'Instagram In-App';
+        else if (/FBAN|FBAV/i.test(ua)) app = 'Facebook In-App';
+        else if (/Edg\//i.test(ua)) app = 'Edge';
+        else if (/CriOS|Chrome/i.test(ua)) app = 'Chrome';
+        else if (/Safari/i.test(ua)) app = 'Safari';
+
+        return `${device} (${app})`;
+      }
+
+      function sendOpenNotification() {
+        if (!NOTIFY_ENDPOINT) return;
+        try {
+          if (window.sessionStorage && sessionStorage.getItem('note_open_logged') === '1') {
+            return;
+          }
+          if (window.sessionStorage) {
+            sessionStorage.setItem('note_open_logged', '1');
+          }
+        } catch (err) {
+          // Ignore storage restrictions
+        }
+
+        try {
+          const ref = document.referrer ? document.referrer : 'เปิดตรง / แอปแชท (ไม่มี referrer)';
+          fetch(NOTIFY_ENDPOINT, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+              type: 'page_opened',
+              summary: 'มีคนเปิดหน้าเว็บนี้แล้ว ✨',
+              time_bangkok: new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' }),
+              device: getDeviceSummary(),
+              opened_from: ref,
+              screen: `${window.innerWidth}x${window.innerHeight}`,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '-'
+            })
+          }).catch(() => {});
+        } catch (err) {
+          // Ignore silently
+        }
+      }
+
+      sendOpenNotification();
+
       const continue2027Btn = document.getElementById('continue-2027-btn');
       const no2027Btn = document.getElementById('no-2027-btn');
       const noTeaseMsg = document.getElementById('no-tease-msg');
